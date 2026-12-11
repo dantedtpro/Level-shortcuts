@@ -245,11 +245,17 @@ public:
 			m_active ? ccColor4F{ 0.95f, 0.12f, 0.22f, 1.f } : ccColor4F{ 0.45f, 0.45f, 0.47f, 1.f }
 		);
 		// Subtle top-left gloss highlight
-		ccDrawSolidCircle(
+		ccDrawColor4F(
+			m_active ? 1.f : 0.75f,
+			m_active ? 0.62f : 0.75f,
+			m_active ? 0.65f : 0.78f,
+			m_active ? 0.55f : 0.35f
+		);
+		ccDrawFilledCircle(
 			{ cx - base * 4.2f, cy + base * 4.5f },
 			base * 2.1f,
-			14,
-			m_active ? ccColor4F{ 1.f, 0.62f, 0.65f, 0.55f } : ccColor4F{ 0.75f, 0.75f, 0.78f, 0.35f }
+			2.f * static_cast<float>(M_PI),
+			14
 		);
 
 		CCNode::draw();
