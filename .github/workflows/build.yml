@@ -7,6 +7,6 @@ on:
 
 jobs:
   build:
-    uses: geode-sdk/build-geode-mod/.github/workflows/multi-platform.yml@v3
+    uses: geode-sdk/build-geode-mod/.github/workflows/multi-platform.yml@main
     with:
       platforms: windows
