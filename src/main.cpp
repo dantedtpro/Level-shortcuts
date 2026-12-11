@@ -64,7 +64,7 @@ static void openLevelByID(int levelID) {
 	}
 }
 
-class ShortcutsPopup : public geode::Popup<> {
+class ShortcutsPopup : public geode::Popup {
 protected:
 	ScrollLayer* m_scrollLayer = nullptr;
 	Scrollbar* m_scrollbar = nullptr;
@@ -72,7 +72,10 @@ protected:
 	CCLabelBMFont* m_countLabel = nullptr;
 	CCMenuItemSpriteExtra* m_clearBtn = nullptr;
 
-	bool setup() override {
+	bool init() {
+		if (!Popup::init(380.f, 265.f)) {
+			return false;
+		}
 		this->setTitle("Level Shortcuts");
 
 		CCSize listSize = { m_size.width - 54.f, m_size.height - 86.f };
@@ -272,7 +275,7 @@ protected:
 public:
 	static ShortcutsPopup* create() {
 		auto ret = new ShortcutsPopup();
-		if (ret->initAnchored(380.f, 265.f)) {
+		if (ret->init()) {
 			ret->autorelease();
 			return ret;
 		}
