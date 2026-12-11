@@ -160,6 +160,7 @@ static CCSprite* createCustomIconSprite(float targetSize) {
 	return spr;
 }
 
+// Clean pill button with no CCLayerColor full-rect bounding box artifacts
 static CCNode* createPillSprite(
 	std::string const& text,
 	CCSize size,
@@ -170,22 +171,28 @@ static CCNode* createPillSprite(
 ) {
 	auto node = CCNode::create();
 	node->setContentSize(size);
+	node->setAnchorPoint({ 0.5f, 0.5f });
 
-	auto bg = CCLayerColor::create({ bgColor.r, bgColor.g, bgColor.b, bgOpacity }, size.width, size.height);
-	bg->setAnchorPoint({ 0.5f, 0.5f });
-	bg->setPosition(size / 2.f);
-	node->addChild(bg);
+	// Subtle inner tint panel slightly inset so edges look crisp
+	auto panel = CCScale9Sprite::create("GJ_button_04.png");
+	if (panel) {
+		panel->setContentSize(size);
+		panel->setColor(bgColor);
+		panel->setOpacity(bgOpacity);
+		panel->setPosition(size / 2.f);
+		node->addChild(panel);
+	}
 
 	auto label = CCLabelBMFont::create(text.c_str(), "bigFont.fnt");
 	label->setColor(textColor);
-	label->limitLabelWidth(size.width - 8.f, fontScale, 0.16f);
+	label->limitLabelWidth(size.width - 10.f, fontScale, 0.16f);
 	label->setPosition({ size.width / 2.f, size.height / 2.f + 0.5f });
 	node->addChild(label);
 
 	return node;
 }
 
-// Custom crisp vector heart node without green checkmark
+// Crisp vector heart node (white sticker outline + dark border + red or grey fill, no checkmark)
 class HeartIconNode : public CCNode {
 protected:
 	bool m_active = false;
@@ -233,18 +240,15 @@ public:
 		float cy = m_obContentSize.height * 0.5f;
 		float base = s / 36.f;
 
-		// White sticker outline
 		drawHeartLayer(base * 1.05f, cx, cy, { 1.f, 1.f, 1.f, 1.f });
-		// Dark border
 		drawHeartLayer(base * 0.90f, cx, cy, { 0.08f, 0.08f, 0.08f, 1.f });
-		// Red when favorited, clean grey when inactive
 		drawHeartLayer(
 			base * 0.76f,
 			cx,
 			cy,
 			m_active ? ccColor4F{ 0.95f, 0.12f, 0.22f, 1.f } : ccColor4F{ 0.45f, 0.45f, 0.47f, 1.f }
 		);
-		// Subtle top-left gloss highlight
+
 		ccDrawColor4F(
 			m_active ? 1.f : 0.75f,
 			m_active ? 0.62f : 0.75f,
@@ -296,36 +300,36 @@ protected:
 	CCNode* makeTabVisual(std::string const& label, float width, bool active) {
 		return createPillSprite(
 			label,
-			{ width, 21.f },
-			active ? ccColor3B{ 55, 165, 255 } : ccColor3B{ 0, 0, 0 },
-			active ? 210 : 85,
-			active ? ccColor3B{ 255, 255, 255 } : ccColor3B{ 195, 195, 195 },
+			{ width, 24.f },
+			active ? ccColor3B{ 60, 175, 255 } : ccColor3B{ 75, 65, 60 },
+			active ? 235 : 195,
+			active ? ccColor3B{ 255, 255, 255 } : ccColor3B{ 210, 210, 210 },
 			0.32f
 		);
 	}
 
 	CCNode* makeSortVisual() {
 		std::string label = "Manual";
-		ccColor3B bg = { 0, 0, 0 };
-		GLubyte op = 95;
+		ccColor3B bg = { 80, 70, 65 };
+		GLubyte op = 200;
 		if (m_sortMode == SortMode::Difficulty) {
 			label = "Diff";
-			bg = { 215, 115, 35 };
-			op = 200;
+			bg = { 220, 120, 40 };
+			op = 230;
 		} else if (m_sortMode == SortMode::Name) {
 			label = "A - Z";
-			bg = { 65, 175, 95 };
-			op = 200;
+			bg = { 70, 185, 100 };
+			op = 230;
 		}
-		return createPillSprite(label, { 62.f, 21.f }, bg, op, { 255, 255, 255 }, 0.30f);
+		return createPillSprite(label, { 64.f, 24.f }, bg, op, { 255, 255, 255 }, 0.30f);
 	}
 
 	void updateToolbarVisuals() {
 		if (m_tabAllBtn) {
-			m_tabAllBtn->setNormalImage(this->makeTabVisual("All", 42.f, m_activeTab == TabFilter::All));
+			m_tabAllBtn->setNormalImage(this->makeTabVisual("All", 44.f, m_activeTab == TabFilter::All));
 		}
 		if (m_tabFavBtn) {
-			m_tabFavBtn->setNormalImage(this->makeTabVisual("Favorites", 72.f, m_activeTab == TabFilter::Favorites));
+			m_tabFavBtn->setNormalImage(this->makeTabVisual("Favorites", 76.f, m_activeTab == TabFilter::Favorites));
 		}
 		if (m_sortBtn) {
 			m_sortBtn->setNormalImage(this->makeSortVisual());
@@ -333,13 +337,13 @@ protected:
 	}
 
 	bool init() {
-		if (!Popup::init(430.f, 290.f, getPopupThemeBg())) {
+		if (!Popup::init(440.f, 294.f, getPopupThemeBg())) {
 			return false;
 		}
 
 		this->setTitle("Level Shortcuts");
 
-		// Top toolbar: All & Favorites tabs (left), search bar (center), sort button (right)
+		// Top toolbar cleanly aligned on a single horizontal axis
 		float toolbarY = m_size.height - 54.f;
 
 		m_toolbarMenu = CCMenu::create();
@@ -347,7 +351,7 @@ protected:
 		m_mainLayer->addChild(m_toolbarMenu);
 
 		m_tabAllBtn = CCMenuItemExt::createSpriteExtra(
-			this->makeTabVisual("All", 42.f, true),
+			this->makeTabVisual("All", 44.f, true),
 			[this](CCMenuItemSpriteExtra*) {
 				if (m_activeTab != TabFilter::All) {
 					m_activeTab = TabFilter::All;
@@ -356,11 +360,11 @@ protected:
 				}
 			}
 		);
-		m_tabAllBtn->setPosition({ 43.f, toolbarY });
+		m_tabAllBtn->setPosition({ 45.f, toolbarY });
 		m_toolbarMenu->addChild(m_tabAllBtn);
 
 		m_tabFavBtn = CCMenuItemExt::createSpriteExtra(
-			this->makeTabVisual("Favorites", 72.f, false),
+			this->makeTabVisual("Favorites", 76.f, false),
 			[this](CCMenuItemSpriteExtra*) {
 				if (m_activeTab != TabFilter::Favorites) {
 					m_activeTab = TabFilter::Favorites;
@@ -369,12 +373,12 @@ protected:
 				}
 			}
 		);
-		m_tabFavBtn->setPosition({ 106.f, toolbarY });
+		m_tabFavBtn->setPosition({ 110.f, toolbarY });
 		m_toolbarMenu->addChild(m_tabFavBtn);
 
 		m_searchInput = TextInput::create(168.f, "Search...", "chatFont.fnt");
-		m_searchInput->setScale(0.82f);
-		m_searchInput->setPosition({ 246.f, toolbarY });
+		m_searchInput->setScale(0.84f);
+		m_searchInput->setPosition({ 252.f, toolbarY });
 		m_searchInput->setCallback([this](std::string const& str) {
 			m_searchQuery = str;
 			this->refreshList();
@@ -390,17 +394,21 @@ protected:
 				this->refreshList();
 			}
 		);
-		m_sortBtn->setPosition({ 368.f, toolbarY });
+		m_sortBtn->setPosition({ 376.f, toolbarY });
 		m_toolbarMenu->addChild(m_sortBtn);
 
-		// Recessed container for the scrollable level list
-		CCSize listSize = { 370.f, 178.f };
-		CCPoint listCenter = { 208.f, 127.f };
+		// Recessed frame for the list area using a clean 9-slice frame
+		CCSize listSize = { 378.f, 180.f };
+		CCPoint listCenter = { 212.f, 128.f };
 
-		auto listBg = CCLayerColor::create({ 0, 0, 0, 75 }, listSize.width + 10.f, listSize.height + 10.f);
-		listBg->setAnchorPoint({ 0.5f, 0.5f });
-		listBg->setPosition(listCenter);
-		m_mainLayer->addChild(listBg);
+		auto listFrame = CCScale9Sprite::create("GJ_button_04.png");
+		if (listFrame) {
+			listFrame->setContentSize({ listSize.width + 12.f, listSize.height + 12.f });
+			listFrame->setColor({ 35, 22, 16 });
+			listFrame->setOpacity(125);
+			listFrame->setPosition(listCenter);
+			m_mainLayer->addChild(listFrame);
+		}
 
 		m_scrollLayer = ScrollLayer::create(listSize);
 		m_scrollLayer->ignoreAnchorPointForPosition(false);
@@ -411,13 +419,13 @@ protected:
 				->setAxisReverse(true)
 				->setAxisAlignment(AxisAlignment::End)
 				->setAutoGrowAxis(listSize.height)
-				->setGap(5.f)
+				->setGap(6.f)
 		);
 		m_mainLayer->addChild(m_scrollLayer);
 
 		m_scrollbar = Scrollbar::create(m_scrollLayer);
 		m_scrollbar->setPosition({
-			listCenter.x + listSize.width / 2.f + 13.f,
+			listCenter.x + listSize.width / 2.f + 14.f,
 			listCenter.y
 		});
 		m_mainLayer->addChild(m_scrollbar);
@@ -429,7 +437,7 @@ protected:
 		m_mainLayer->addChild(m_emptyState);
 
 		auto emptyIcon = createCustomIconSprite(34.f);
-		emptyIcon->setOpacity(110);
+		emptyIcon->setOpacity(120);
 		emptyIcon->setPosition({ 0.f, 24.f });
 		m_emptyState->addChild(emptyIcon);
 
@@ -443,16 +451,16 @@ protected:
 			"chatFont.fnt"
 		);
 		m_emptyHint->setScale(0.72f);
-		m_emptyHint->setColor({ 205, 205, 205 });
+		m_emptyHint->setColor({ 210, 210, 210 });
 		m_emptyHint->setPosition({ 0.f, -26.f });
 		m_emptyState->addChild(m_emptyHint);
 
 		// Footer: saved count on the left, Clear All button on the right
 		m_countLabel = CCLabelBMFont::create("", "chatFont.fnt");
-		m_countLabel->setScale(0.75f);
-		m_countLabel->setColor({ 220, 220, 220 });
+		m_countLabel->setScale(0.76f);
+		m_countLabel->setColor({ 225, 225, 225 });
 		m_countLabel->setAnchorPoint({ 0.f, 0.5f });
-		m_countLabel->setPosition({ 22.f, 18.f });
+		m_countLabel->setPosition({ 24.f, 18.f });
 		m_mainLayer->addChild(m_countLabel);
 
 		auto footerMenu = CCMenu::create();
@@ -478,7 +486,7 @@ protected:
 				);
 			}
 		);
-		m_clearBtn->setPosition({ m_size.width - 54.f, 18.f });
+		m_clearBtn->setPosition({ m_size.width - 56.f, 18.f });
 		footerMenu->addChild(m_clearBtn);
 
 		this->refreshList();
@@ -566,7 +574,7 @@ protected:
 		bool canReorder = (m_sortMode == SortMode::Manual && queryLower.empty() && shownCount > 1);
 		float leftOffset = canReorder ? 22.f : 0.f;
 		float rowWidth = m_scrollLayer->getContentSize().width;
-		float rowHeight = 54.f;
+		float rowHeight = 56.f;
 		float midY = rowHeight / 2.f;
 
 		for (size_t vIdx = 0; vIdx < shownCount; ++vIdx) {
@@ -582,15 +590,15 @@ protected:
 			auto row = CCNode::create();
 			row->setContentSize({ rowWidth, rowHeight });
 
-			// Clean row card surface using CCLayerColor (never produces patch artifacts)
-			auto rowBg = CCLayerColor::create(
-				vIdx % 2 == 0 ? ccColor4B{ 255, 255, 255, 24 } : ccColor4B{ 255, 255, 255, 14 },
-				rowWidth,
-				rowHeight
-			);
-			rowBg->setAnchorPoint({ 0.5f, 0.5f });
-			rowBg->setPosition({ rowWidth / 2.f, midY });
-			row->addChild(rowBg);
+			// Clean 9-slice row card without full-rect GL layer clipping glitches
+			auto rowBg = CCScale9Sprite::create("GJ_button_04.png");
+			if (rowBg) {
+				rowBg->setContentSize({ rowWidth, rowHeight });
+				rowBg->setColor(isFav ? ccColor3B{ 125, 92, 62 } : ccColor3B{ 95, 78, 66 });
+				rowBg->setOpacity(vIdx % 2 == 0 ? 155 : 120);
+				rowBg->setPosition({ rowWidth / 2.f, midY });
+				row->addChild(rowBg);
+			}
 
 			// Row interactive menu
 			auto rowMenu = CCMenu::create();
@@ -653,20 +661,23 @@ protected:
 				row->addChild(diffSpr);
 			}
 
-			// Thin vertical divider
-			auto divider = CCLayerColor::create({ 255, 255, 255, 34 }, 1.f, rowHeight - 16.f);
-			divider->setAnchorPoint({ 0.5f, 0.5f });
-			divider->setPosition({ leftOffset + 47.f, midY });
-			row->addChild(divider);
+			// Vertical divider using a 9-slice vertical sprite without full-screen bleed
+			auto divider = CCSprite::createWithSpriteFrameName("edit_vLine_001.png");
+			if (divider) {
+				divider->setScaleY((rowHeight - 18.f) / std::max(1.f, divider->getContentSize().height));
+				divider->setOpacity(65);
+				divider->setPosition({ leftOffset + 47.f, midY });
+				row->addChild(divider);
+			}
 
 			// Level title & subtitle
-			float textStartX = leftOffset + 55.f;
-			float maxTextWidth = rowWidth - textStartX - 104.f;
+			float textStartX = leftOffset + 56.f;
+			float maxTextWidth = rowWidth - textStartX - 108.f;
 
 			auto nameLabel = CCLabelBMFont::create(name.c_str(), "bigFont.fnt");
 			nameLabel->limitLabelWidth(maxTextWidth, 0.46f, 0.20f);
 			nameLabel->setAnchorPoint({ 0.f, 0.5f });
-			nameLabel->setPosition({ textStartX, midY + 9.f });
+			nameLabel->setPosition({ textStartX, midY + 9.5f });
 			row->addChild(nameLabel);
 
 			if (!creator.empty()) {
@@ -676,33 +687,33 @@ protected:
 				);
 				creatorLabel->limitLabelWidth(maxTextWidth * 0.60f, 0.36f, 0.18f);
 				creatorLabel->setAnchorPoint({ 0.f, 0.5f });
-				creatorLabel->setPosition({ textStartX, midY - 9.f });
+				creatorLabel->setPosition({ textStartX, midY - 9.5f });
 				row->addChild(creatorLabel);
 
-				float idX = textStartX + creatorLabel->getScaledContentSize().width + 7.f;
+				float idX = textStartX + creatorLabel->getScaledContentSize().width + 8.f;
 				auto idLabel = CCLabelBMFont::create(
 					fmt::format("ID: {}", id).c_str(),
 					"chatFont.fnt"
 				);
-				idLabel->setColor({ 185, 185, 185 });
+				idLabel->setColor({ 195, 195, 195 });
 				idLabel->limitLabelWidth(std::max(28.f, (textStartX + maxTextWidth) - idX), 0.65f, 0.38f);
 				idLabel->setAnchorPoint({ 0.f, 0.5f });
-				idLabel->setPosition({ idX, midY - 10.f });
+				idLabel->setPosition({ idX, midY - 10.5f });
 				row->addChild(idLabel);
 			} else {
 				auto idLabel = CCLabelBMFont::create(
 					fmt::format("ID: {}", id).c_str(),
 					"chatFont.fnt"
 				);
-				idLabel->setColor({ 185, 185, 185 });
+				idLabel->setColor({ 195, 195, 195 });
 				idLabel->setScale(0.70f);
 				idLabel->setAnchorPoint({ 0.f, 0.5f });
-				idLabel->setPosition({ textStartX, midY - 10.f });
+				idLabel->setPosition({ textStartX, midY - 10.5f });
 				row->addChild(idLabel);
 			}
 
 			// Status column: Normal % on top, heart favorite button below
-			float statusX = rowWidth - 80.f;
+			float statusX = rowWidth - 82.f;
 
 			auto pctLabel = CCLabelBMFont::create(
 				fmt::format("{}%", percent).c_str(),
@@ -714,7 +725,7 @@ protected:
 			} else if (percent > 0) {
 				pctLabel->setColor({ 115, 255, 130 });
 			} else {
-				pctLabel->setColor({ 165, 165, 165 });
+				pctLabel->setColor({ 175, 175, 175 });
 			}
 			pctLabel->setPosition({ statusX, midY + 11.f });
 			row->addChild(pctLabel);
@@ -747,10 +758,10 @@ protected:
 					openLevelByID(id);
 				}
 			);
-			playBtn->setPosition({ rowWidth - 44.f, midY });
+			playBtn->setPosition({ rowWidth - 45.f, midY });
 			rowMenu->addChild(playBtn);
 
-			// Delete button
+			// Delete button with confirmation popup
 			auto delSpr = CCSprite::createWithSpriteFrameName("GJ_trashBtn_001.png");
 			delSpr->setScale(0.58f);
 			auto delBtn = CCMenuItemExt::createSpriteExtra(
