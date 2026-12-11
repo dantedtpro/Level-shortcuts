@@ -90,7 +90,16 @@ protected:
 		m_mainLayer->addChild(listBg);
 
 		m_scrollLayer = ScrollLayer::create(listSize);
-		m_scrollLayer->setPosition(listCenter - listSize / 2.f);
+		m_scrollLayer->ignoreAnchorPointForPosition(false);
+		m_scrollLayer->setAnchorPoint({ 0.5f, 0.5f });
+		m_scrollLayer->setPosition(listCenter);
+		m_scrollLayer->m_contentLayer->setLayout(
+			ColumnLayout::create()
+				->setAxisReverse(true)
+				->setAxisAlignment(AxisAlignment::End)
+				->setAutoGrowAxis(listSize.height)
+				->setGap(4.f)
+		);
 		m_mainLayer->addChild(m_scrollLayer);
 
 		m_scrollbar = Scrollbar::create(m_scrollLayer);
@@ -182,54 +191,50 @@ protected:
 
 		m_emptyState->setVisible(false);
 
-		float width = m_scrollLayer->getContentSize().width;
-		float minHeight = m_scrollLayer->getContentSize().height;
+		float rowWidth = m_scrollLayer->getContentSize().width - 8.f;
 		float rowHeight = 44.f;
-		float rowGap = 4.f;
-		float padding = 5.f;
-		float totalHeight = std::max(
-			minHeight,
-			static_cast<float>(count) * (rowHeight + rowGap) - rowGap + padding * 2.f
-		);
-
-		m_scrollLayer->m_contentLayer->setContentSize({ width, totalHeight });
+		float midY = rowHeight / 2.f;
 
 		for (size_t i = 0; i < count; ++i) {
 			int id = data.ids[i];
 			std::string name = data.names[i];
 			std::string creator = data.creators[i];
 
-			float rowCenterY = totalHeight - padding - rowHeight * 0.5f - static_cast<float>(i) * (rowHeight + rowGap);
+			auto row = CCNode::create();
+			row->setContentSize({ rowWidth, rowHeight });
 
 			// Subtle card background
 			auto rowBg = CCScale9Sprite::create("square02b_001.png");
 			rowBg->setColor({ 255, 255, 255 });
 			rowBg->setOpacity(i % 2 == 0 ? 28 : 18);
-			rowBg->setContentSize({ width - 8.f, rowHeight });
-			rowBg->setPosition({ width / 2.f, rowCenterY });
-			m_scrollLayer->m_contentLayer->addChild(rowBg);
+			rowBg->setContentSize({ rowWidth, rowHeight });
+			rowBg->setPosition({ rowWidth / 2.f, midY });
+			row->addChild(rowBg);
 
 			// Level title
 			auto nameLabel = CCLabelBMFont::create(name.c_str(), "bigFont.fnt");
-			nameLabel->limitLabelWidth(width - 110.f, 0.48f, 0.2f);
+			nameLabel->limitLabelWidth(rowWidth - 102.f, 0.48f, 0.2f);
 			nameLabel->setAnchorPoint({ 0.f, 0.5f });
-			nameLabel->setPosition({ 14.f, rowCenterY + 8.f });
-			m_scrollLayer->m_contentLayer->addChild(nameLabel);
+			nameLabel->setPosition({ 10.f, midY + 8.f });
+			row->addChild(nameLabel);
 
 			// Creator + ID subtitle
 			std::string subText = creator.empty()
 				? fmt::format("ID: {}", id)
-				: fmt::format("by {}  •  ID: {}", creator, id);
+				: fmt::format("by {}  -  ID: {}", creator, id);
 			auto subLabel = CCLabelBMFont::create(subText.c_str(), "goldFont.fnt");
-			subLabel->limitLabelWidth(width - 110.f, 0.34f, 0.18f);
+			subLabel->limitLabelWidth(rowWidth - 102.f, 0.34f, 0.18f);
 			subLabel->setAnchorPoint({ 0.f, 0.5f });
-			subLabel->setPosition({ 14.f, rowCenterY - 9.f });
-			m_scrollLayer->m_contentLayer->addChild(subLabel);
+			subLabel->setPosition({ 10.f, midY - 9.f });
+			row->addChild(subLabel);
 
 			// Action buttons
 			auto rowMenu = CCMenu::create();
+			rowMenu->setContentSize({ rowWidth, rowHeight });
+			rowMenu->ignoreAnchorPointForPosition(false);
+			rowMenu->setAnchorPoint({ 0.f, 0.f });
 			rowMenu->setPosition({ 0.f, 0.f });
-			m_scrollLayer->m_contentLayer->addChild(rowMenu);
+			row->addChild(rowMenu);
 
 			auto playSpr = CCSprite::createWithSpriteFrameName("GJ_playBtn2_001.png");
 			playSpr->setScale(0.36f);
@@ -240,7 +245,7 @@ protected:
 					openLevelByID(id);
 				}
 			);
-			playBtn->setPosition({ width - 58.f, rowCenterY });
+			playBtn->setPosition({ rowWidth - 54.f, midY });
 			rowMenu->addChild(playBtn);
 
 			auto delSpr = CCSprite::createWithSpriteFrameName("GJ_trashBtn_001.png");
@@ -265,10 +270,13 @@ protected:
 					)->show();
 				}
 			);
-			delBtn->setPosition({ width - 24.f, rowCenterY });
+			delBtn->setPosition({ rowWidth - 20.f, midY });
 			rowMenu->addChild(delBtn);
+
+			m_scrollLayer->m_contentLayer->addChild(row);
 		}
 
+		m_scrollLayer->m_contentLayer->updateLayout();
 		m_scrollLayer->moveToTop();
 	}
 
