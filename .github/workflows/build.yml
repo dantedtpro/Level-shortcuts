@@ -1,12 +1,22 @@
-name: Build Geode Mod
+name: Build Level Shortcuts
 
 on:
   push:
-    branches: [ main ]
   workflow_dispatch:
 
 jobs:
   build:
-    uses: geode-sdk/build-geode-mod/.github/workflows/multi-platform.yml@main
-    with:
-      platforms: windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the mod
+        id: build
+        uses: geode-sdk/build-geode-mod@main
+        with:
+          sdk: latest
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LevelShortcuts
+          path: ${{ steps.build.outputs.build-output }}
