@@ -5,7 +5,7 @@
 	},
 	"id": "dantedtpro.level_shortcuts",
 	"name": "Level Shortcuts",
-	"version": "v1.0.0",
+	"version": "v1.1.0",
 	"developer": "dantedtpro",
 	"description": "Pin your favorite online levels and access them instantly from the main menu.",
 	"tags": [
@@ -20,5 +20,31 @@
 		"sprites": [
 			"resources/*.png"
 		]
+	},
+	"settings": {
+		"menu-location": {
+			"type": "string",
+			"name": "Main Menu Button Location",
+			"description": "Choose where the Level Shortcuts button appears on the main menu (takes effect on next menu load).",
+			"default": "Bottom Menu",
+			"one-of": [
+				"Bottom Menu",
+				"Right Side Menu",
+				"Top Right Menu"
+			]
+		},
+		"popup-theme": {
+			"type": "string",
+			"name": "Popup Theme",
+			"description": "Choose the background style for the Level Shortcuts popup.",
+			"default": "Classic Brown",
+			"one-of": [
+				"Classic Brown",
+				"Blue",
+				"Green",
+				"Purple",
+				"Dark"
+			]
+		}
 	}
 }
