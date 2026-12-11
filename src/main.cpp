@@ -6,22 +6,15 @@
 #include <Geode/ui/TextInput.hpp>
 #include <algorithm>
 #include <cctype>
-#include <numeric>
+#include <cmath>
 #include <string>
 #include <vector>
 
 using namespace geode::prelude;
 
-enum class Category : int {
-	None = 0,
-	Grinding = 1,
-	Favorites = 2
-};
-
 enum class TabFilter : int {
 	All = 0,
-	Grinding = 1,
-	Favorites = 2
+	Favorites = 1
 };
 
 enum class SortMode : int {
@@ -36,7 +29,7 @@ struct ShortcutData {
 	std::vector<std::string> creators;
 	std::vector<int> difficulties;
 	std::vector<int> featureStates;
-	std::vector<int> categories;
+	std::vector<bool> favorites;
 	std::vector<int> percents;
 };
 
@@ -63,17 +56,17 @@ static int getLevelDifficultyInt(GJGameLevel* level) {
 }
 
 static int difficultySortRank(int diff) {
-	if (diff == 0) return -1;  // N/A at bottom
-	if (diff == -1) return 0;  // Auto
-	return diff;               // 1 (Easy) .. 10 (Extreme Demon)
+	if (diff == 0) return -1;
+	if (diff == -1) return 0;
+	return diff;
 }
 
 static int getLevelFeatureStateInt(GJGameLevel* level) {
 	if (!level) return 0;
-	if (level->m_isEpic == 3) return 4; // Mythic
-	if (level->m_isEpic == 2) return 3; // Legendary
-	if (level->m_isEpic == 1) return 2; // Epic
-	if (level->m_featured > 0) return 1; // Featured
+	if (level->m_isEpic == 3) return 4;
+	if (level->m_isEpic == 2) return 3;
+	if (level->m_isEpic == 1) return 2;
+	if (level->m_featured > 0) return 1;
 	return 0;
 }
 
@@ -103,7 +96,7 @@ static ShortcutData loadShortcuts() {
 	data.creators = Mod::get()->getSavedValue<std::vector<std::string>>("shortcut-creators", {});
 	data.difficulties = Mod::get()->getSavedValue<std::vector<int>>("shortcut-difficulties", {});
 	data.featureStates = Mod::get()->getSavedValue<std::vector<int>>("shortcut-features", {});
-	data.categories = Mod::get()->getSavedValue<std::vector<int>>("shortcut-categories", {});
+	data.favorites = Mod::get()->getSavedValue<std::vector<bool>>("shortcut-favorites", {});
 	data.percents = Mod::get()->getSavedValue<std::vector<int>>("shortcut-percents", {});
 
 	size_t count = std::min(data.ids.size(), data.names.size());
@@ -112,7 +105,7 @@ static ShortcutData loadShortcuts() {
 	data.creators.resize(count, "");
 	data.difficulties.resize(count, 0);
 	data.featureStates.resize(count, 0);
-	data.categories.resize(count, 0);
+	data.favorites.resize(count, false);
 	data.percents.resize(count, 0);
 	return data;
 }
@@ -123,7 +116,7 @@ static void saveShortcuts(const ShortcutData& data) {
 	Mod::get()->setSavedValue("shortcut-creators", data.creators);
 	Mod::get()->setSavedValue("shortcut-difficulties", data.difficulties);
 	Mod::get()->setSavedValue("shortcut-features", data.featureStates);
-	Mod::get()->setSavedValue("shortcut-categories", data.categories);
+	Mod::get()->setSavedValue("shortcut-favorites", data.favorites);
 	Mod::get()->setSavedValue("shortcut-percents", data.percents);
 	(void)Mod::get()->saveData();
 }
@@ -134,7 +127,9 @@ static void swapShortcutEntries(ShortcutData& data, size_t a, size_t b) {
 	std::swap(data.creators[a], data.creators[b]);
 	std::swap(data.difficulties[a], data.difficulties[b]);
 	std::swap(data.featureStates[a], data.featureStates[b]);
-	std::swap(data.categories[a], data.categories[b]);
+	bool favA = data.favorites[a];
+	data.favorites[a] = data.favorites[b];
+	data.favorites[b] = favA;
 	std::swap(data.percents[a], data.percents[b]);
 }
 
@@ -144,7 +139,7 @@ static void eraseShortcutEntry(ShortcutData& data, size_t idx) {
 	data.creators.erase(data.creators.begin() + idx);
 	data.difficulties.erase(data.difficulties.begin() + idx);
 	data.featureStates.erase(data.featureStates.begin() + idx);
-	data.categories.erase(data.categories.begin() + idx);
+	data.favorites.erase(data.favorites.begin() + idx);
 	data.percents.erase(data.percents.begin() + idx);
 }
 
@@ -176,10 +171,8 @@ static CCNode* createPillSprite(
 	auto node = CCNode::create();
 	node->setContentSize(size);
 
-	auto bg = CCScale9Sprite::create("square02b_001.png");
-	bg->setColor(bgColor);
-	bg->setOpacity(bgOpacity);
-	bg->setContentSize(size);
+	auto bg = CCLayerColor::create({ bgColor.r, bgColor.g, bgColor.b, bgOpacity }, size.width, size.height);
+	bg->setAnchorPoint({ 0.5f, 0.5f });
 	bg->setPosition(size / 2.f);
 	node->addChild(bg);
 
@@ -191,6 +184,77 @@ static CCNode* createPillSprite(
 
 	return node;
 }
+
+// Custom crisp vector heart node without green checkmark
+class HeartIconNode : public CCNode {
+protected:
+	bool m_active = false;
+
+	static CCPoint heartPoint(float t, float scale, float cx, float cy) {
+		float x = 16.f * std::pow(std::sin(t), 3.f);
+		float y = 13.f * std::cos(t)
+			- 5.f * std::cos(2.f * t)
+			- 2.f * std::cos(3.f * t)
+			- 1.f * std::cos(4.f * t);
+		return { cx + x * scale, cy + y * scale + 1.5f };
+	}
+
+	static void drawHeartLayer(float scale, float cx, float cy, ccColor4F color, int steps = 44) {
+		std::vector<CCPoint> tris;
+		tris.reserve(static_cast<size_t>(steps) * 3);
+		CCPoint center = { cx, cy + 1.5f };
+		for (int i = 0; i < steps; ++i) {
+			float t0 = (2.f * static_cast<float>(M_PI) * i) / steps;
+			float t1 = (2.f * static_cast<float>(M_PI) * (i + 1)) / steps;
+			tris.push_back(center);
+			tris.push_back(heartPoint(t0, scale, cx, cy));
+			tris.push_back(heartPoint(t1, scale, cx, cy));
+		}
+		ccDrawSolidPoly(tris.data(), static_cast<int>(tris.size()), color);
+	}
+
+public:
+	static HeartIconNode* create(bool active, float size) {
+		auto ret = new HeartIconNode();
+		if (ret && ret->init()) {
+			ret->m_active = active;
+			ret->setContentSize({ size, size });
+			ret->setAnchorPoint({ 0.5f, 0.5f });
+			ret->autorelease();
+			return ret;
+		}
+		CC_SAFE_DELETE(ret);
+		return nullptr;
+	}
+
+	void draw() override {
+		float s = std::min(m_obContentSize.width, m_obContentSize.height);
+		float cx = m_obContentSize.width * 0.5f;
+		float cy = m_obContentSize.height * 0.5f;
+		float base = s / 36.f;
+
+		// White sticker outline
+		drawHeartLayer(base * 1.05f, cx, cy, { 1.f, 1.f, 1.f, 1.f });
+		// Dark border
+		drawHeartLayer(base * 0.90f, cx, cy, { 0.08f, 0.08f, 0.08f, 1.f });
+		// Red when favorited, clean grey when inactive
+		drawHeartLayer(
+			base * 0.76f,
+			cx,
+			cy,
+			m_active ? ccColor4F{ 0.95f, 0.12f, 0.22f, 1.f } : ccColor4F{ 0.45f, 0.45f, 0.47f, 1.f }
+		);
+		// Subtle top-left gloss highlight
+		ccDrawSolidCircle(
+			{ cx - base * 4.2f, cy + base * 4.5f },
+			base * 2.1f,
+			14,
+			m_active ? ccColor4F{ 1.f, 0.62f, 0.65f, 0.55f } : ccColor4F{ 0.75f, 0.75f, 0.78f, 0.35f }
+		);
+
+		CCNode::draw();
+	}
+};
 
 static void openLevelByID(int levelID) {
 	auto glm = GameLevelManager::sharedState();
@@ -215,7 +279,6 @@ protected:
 	CCMenuItemSpriteExtra* m_clearBtn = nullptr;
 	CCMenu* m_toolbarMenu = nullptr;
 	CCMenuItemSpriteExtra* m_tabAllBtn = nullptr;
-	CCMenuItemSpriteExtra* m_tabGrindBtn = nullptr;
 	CCMenuItemSpriteExtra* m_tabFavBtn = nullptr;
 	CCMenuItemSpriteExtra* m_sortBtn = nullptr;
 	TextInput* m_searchInput = nullptr;
@@ -229,7 +292,7 @@ protected:
 			label,
 			{ width, 21.f },
 			active ? ccColor3B{ 55, 165, 255 } : ccColor3B{ 0, 0, 0 },
-			active ? 210 : 95,
+			active ? 210 : 85,
 			active ? ccColor3B{ 255, 255, 255 } : ccColor3B{ 195, 195, 195 },
 			0.32f
 		);
@@ -238,7 +301,7 @@ protected:
 	CCNode* makeSortVisual() {
 		std::string label = "Manual";
 		ccColor3B bg = { 0, 0, 0 };
-		GLubyte op = 105;
+		GLubyte op = 95;
 		if (m_sortMode == SortMode::Difficulty) {
 			label = "Diff";
 			bg = { 215, 115, 35 };
@@ -248,18 +311,15 @@ protected:
 			bg = { 65, 175, 95 };
 			op = 200;
 		}
-		return createPillSprite(label, { 58.f, 21.f }, bg, op, { 255, 255, 255 }, 0.30f);
+		return createPillSprite(label, { 62.f, 21.f }, bg, op, { 255, 255, 255 }, 0.30f);
 	}
 
 	void updateToolbarVisuals() {
 		if (m_tabAllBtn) {
-			m_tabAllBtn->setNormalImage(this->makeTabVisual("All", 40.f, m_activeTab == TabFilter::All));
-		}
-		if (m_tabGrindBtn) {
-			m_tabGrindBtn->setNormalImage(this->makeTabVisual("Grinding", 66.f, m_activeTab == TabFilter::Grinding));
+			m_tabAllBtn->setNormalImage(this->makeTabVisual("All", 42.f, m_activeTab == TabFilter::All));
 		}
 		if (m_tabFavBtn) {
-			m_tabFavBtn->setNormalImage(this->makeTabVisual("Favorites", 68.f, m_activeTab == TabFilter::Favorites));
+			m_tabFavBtn->setNormalImage(this->makeTabVisual("Favorites", 72.f, m_activeTab == TabFilter::Favorites));
 		}
 		if (m_sortBtn) {
 			m_sortBtn->setNormalImage(this->makeSortVisual());
@@ -273,7 +333,7 @@ protected:
 
 		this->setTitle("Level Shortcuts");
 
-		// Top toolbar: category tabs (left), search bar (center-right), sort button (right)
+		// Top toolbar: All & Favorites tabs (left), search bar (center), sort button (right)
 		float toolbarY = m_size.height - 54.f;
 
 		m_toolbarMenu = CCMenu::create();
@@ -281,7 +341,7 @@ protected:
 		m_mainLayer->addChild(m_toolbarMenu);
 
 		m_tabAllBtn = CCMenuItemExt::createSpriteExtra(
-			this->makeTabVisual("All", 40.f, true),
+			this->makeTabVisual("All", 42.f, true),
 			[this](CCMenuItemSpriteExtra*) {
 				if (m_activeTab != TabFilter::All) {
 					m_activeTab = TabFilter::All;
@@ -290,24 +350,11 @@ protected:
 				}
 			}
 		);
-		m_tabAllBtn->setPosition({ 42.f, toolbarY });
+		m_tabAllBtn->setPosition({ 43.f, toolbarY });
 		m_toolbarMenu->addChild(m_tabAllBtn);
 
-		m_tabGrindBtn = CCMenuItemExt::createSpriteExtra(
-			this->makeTabVisual("Grinding", 66.f, false),
-			[this](CCMenuItemSpriteExtra*) {
-				if (m_activeTab != TabFilter::Grinding) {
-					m_activeTab = TabFilter::Grinding;
-					this->updateToolbarVisuals();
-					this->refreshList();
-				}
-			}
-		);
-		m_tabGrindBtn->setPosition({ 99.f, toolbarY });
-		m_toolbarMenu->addChild(m_tabGrindBtn);
-
 		m_tabFavBtn = CCMenuItemExt::createSpriteExtra(
-			this->makeTabVisual("Favorites", 68.f, false),
+			this->makeTabVisual("Favorites", 72.f, false),
 			[this](CCMenuItemSpriteExtra*) {
 				if (m_activeTab != TabFilter::Favorites) {
 					m_activeTab = TabFilter::Favorites;
@@ -316,12 +363,12 @@ protected:
 				}
 			}
 		);
-		m_tabFavBtn->setPosition({ 170.f, toolbarY });
+		m_tabFavBtn->setPosition({ 106.f, toolbarY });
 		m_toolbarMenu->addChild(m_tabFavBtn);
 
-		m_searchInput = TextInput::create(148.f, "Search...", "chatFont.fnt");
+		m_searchInput = TextInput::create(168.f, "Search...", "chatFont.fnt");
 		m_searchInput->setScale(0.82f);
-		m_searchInput->setPosition({ 274.f, toolbarY });
+		m_searchInput->setPosition({ 246.f, toolbarY });
 		m_searchInput->setCallback([this](std::string const& str) {
 			m_searchQuery = str;
 			this->refreshList();
@@ -337,17 +384,15 @@ protected:
 				this->refreshList();
 			}
 		);
-		m_sortBtn->setPosition({ 374.f, toolbarY });
+		m_sortBtn->setPosition({ 368.f, toolbarY });
 		m_toolbarMenu->addChild(m_sortBtn);
 
 		// Recessed container for the scrollable level list
 		CCSize listSize = { 370.f, 178.f };
 		CCPoint listCenter = { 208.f, 127.f };
 
-		auto listBg = CCScale9Sprite::create("square02b_001.png");
-		listBg->setColor({ 0, 0, 0 });
-		listBg->setOpacity(85);
-		listBg->setContentSize({ listSize.width + 10.f, listSize.height + 10.f });
+		auto listBg = CCLayerColor::create({ 0, 0, 0, 75 }, listSize.width + 10.f, listSize.height + 10.f);
+		listBg->setAnchorPoint({ 0.5f, 0.5f });
 		listBg->setPosition(listCenter);
 		m_mainLayer->addChild(listBg);
 
@@ -451,16 +496,13 @@ protected:
 			}
 		}
 
-		// Filter by active category tab and search query
+		// Filter by active tab and search query
 		std::string queryLower = toLowerCopy(m_searchQuery);
 		std::vector<size_t> visibleIndices;
 		visibleIndices.reserve(totalCount);
 
 		for (size_t i = 0; i < totalCount; ++i) {
-			if (m_activeTab == TabFilter::Grinding && data.categories[i] != static_cast<int>(Category::Grinding)) {
-				continue;
-			}
-			if (m_activeTab == TabFilter::Favorites && data.categories[i] != static_cast<int>(Category::Favorites)) {
+			if (m_activeTab == TabFilter::Favorites && !data.favorites[i]) {
 				continue;
 			}
 			if (!queryLower.empty()) {
@@ -528,17 +570,19 @@ protected:
 			std::string creator = data.creators[realIdx];
 			int difficulty = data.difficulties[realIdx];
 			int featureState = data.featureStates[realIdx];
-			int category = data.categories[realIdx];
+			bool isFav = data.favorites[realIdx];
 			int percent = data.percents[realIdx];
 
 			auto row = CCNode::create();
 			row->setContentSize({ rowWidth, rowHeight });
 
-			// Card background with subtle alternating contrast
-			auto rowBg = CCScale9Sprite::create("square02b_001.png");
-			rowBg->setColor({ 255, 255, 255 });
-			rowBg->setOpacity(vIdx % 2 == 0 ? 28 : 16);
-			rowBg->setContentSize({ rowWidth, rowHeight });
+			// Clean row card surface using CCLayerColor (never produces patch artifacts)
+			auto rowBg = CCLayerColor::create(
+				vIdx % 2 == 0 ? ccColor4B{ 255, 255, 255, 24 } : ccColor4B{ 255, 255, 255, 14 },
+				rowWidth,
+				rowHeight
+			);
+			rowBg->setAnchorPoint({ 0.5f, 0.5f });
 			rowBg->setPosition({ rowWidth / 2.f, midY });
 			row->addChild(rowBg);
 
@@ -603,17 +647,15 @@ protected:
 				row->addChild(diffSpr);
 			}
 
-			// Vertical divider
-			auto divider = CCScale9Sprite::create("square02b_001.png");
-			divider->setColor({ 255, 255, 255 });
-			divider->setOpacity(30);
-			divider->setContentSize({ 1.f, rowHeight - 16.f });
+			// Thin vertical divider
+			auto divider = CCLayerColor::create({ 255, 255, 255, 34 }, 1.f, rowHeight - 16.f);
+			divider->setAnchorPoint({ 0.5f, 0.5f });
 			divider->setPosition({ leftOffset + 47.f, midY });
 			row->addChild(divider);
 
 			// Level title & subtitle
 			float textStartX = leftOffset + 55.f;
-			float maxTextWidth = rowWidth - textStartX - 108.f;
+			float maxTextWidth = rowWidth - textStartX - 104.f;
 
 			auto nameLabel = CCLabelBMFont::create(name.c_str(), "bigFont.fnt");
 			nameLabel->limitLabelWidth(maxTextWidth, 0.46f, 0.20f);
@@ -653,8 +695,8 @@ protected:
 				row->addChild(idLabel);
 			}
 
-			// Status column: Normal % on top, Category tag toggle below
-			float statusX = rowWidth - 82.f;
+			// Status column: Normal % on top, heart favorite button below
+			float statusX = rowWidth - 80.f;
 
 			auto pctLabel = CCLabelBMFont::create(
 				fmt::format("{}%", percent).c_str(),
@@ -668,33 +710,17 @@ protected:
 			} else {
 				pctLabel->setColor({ 165, 165, 165 });
 			}
-			pctLabel->setPosition({ statusX, midY + 10.f });
+			pctLabel->setPosition({ statusX, midY + 11.f });
 			row->addChild(pctLabel);
 
-			std::string catText = "TAG";
-			ccColor3B catBg = { 0, 0, 0 };
-			GLubyte catOp = 75;
-			ccColor3B catFg = { 165, 165, 165 };
-			if (category == static_cast<int>(Category::Grinding)) {
-				catText = "GRIND";
-				catBg = { 225, 120, 30 };
-				catOp = 210;
-				catFg = { 255, 255, 255 };
-			} else if (category == static_cast<int>(Category::Favorites)) {
-				catText = "FAV";
-				catBg = { 215, 170, 25 };
-				catOp = 215;
-				catFg = { 255, 255, 255 };
-			}
-
-			auto catSpr = createPillSprite(catText, { 38.f, 15.f }, catBg, catOp, catFg, 0.24f);
-			auto catBtn = CCMenuItemExt::createSpriteExtra(
-				catSpr,
+			auto heartNode = HeartIconNode::create(isFav, 20.f);
+			auto heartBtn = CCMenuItemExt::createSpriteExtra(
+				heartNode,
 				[this, id](CCMenuItemSpriteExtra*) {
 					auto current = loadShortcuts();
 					for (size_t j = 0; j < current.ids.size(); ++j) {
 						if (current.ids[j] == id) {
-							current.categories[j] = (current.categories[j] + 1) % 3;
+							current.favorites[j] = !current.favorites[j];
 							break;
 						}
 					}
@@ -702,8 +728,8 @@ protected:
 					this->refreshList();
 				}
 			);
-			catBtn->setPosition({ statusX, midY - 9.f });
-			rowMenu->addChild(catBtn);
+			heartBtn->setPosition({ statusX, midY - 10.f });
+			rowMenu->addChild(heartBtn);
 
 			// Play button
 			auto playSpr = CCSprite::createWithSpriteFrameName("GJ_playBtn2_001.png");
@@ -724,19 +750,28 @@ protected:
 			auto delBtn = CCMenuItemExt::createSpriteExtra(
 				delSpr,
 				[this, id, name](CCMenuItemSpriteExtra*) {
-					auto current = loadShortcuts();
-					for (size_t j = 0; j < current.ids.size(); ++j) {
-						if (current.ids[j] == id) {
-							eraseShortcutEntry(current, j);
-							break;
+					geode::createQuickPopup(
+						"Remove Shortcut",
+						fmt::format("Are you sure you want to remove <cy>{}</c> from your shortcuts?", name),
+						"Cancel", "Remove",
+						[this, id, name](auto, bool confirmed) {
+							if (confirmed) {
+								auto current = loadShortcuts();
+								for (size_t j = 0; j < current.ids.size(); ++j) {
+									if (current.ids[j] == id) {
+										eraseShortcutEntry(current, j);
+										break;
+									}
+								}
+								saveShortcuts(current);
+								this->refreshList();
+								Notification::create(
+									fmt::format("Removed \"{}\"", name),
+									NotificationIcon::Info
+								)->show();
+							}
 						}
-					}
-					saveShortcuts(current);
-					this->refreshList();
-					Notification::create(
-						fmt::format("Removed \"{}\"", name),
-						NotificationIcon::Info
-					)->show();
+					);
 				}
 			);
 			delBtn->setPosition({ rowWidth - 16.f, midY });
@@ -831,7 +866,7 @@ class $modify(ShortcutLevelInfoLayer, LevelInfoLayer) {
 			data.creators.push_back(creatorName);
 			data.difficulties.push_back(getLevelDifficultyInt(m_level));
 			data.featureStates.push_back(getLevelFeatureStateInt(m_level));
-			data.categories.push_back(static_cast<int>(Category::None));
+			data.favorites.push_back(false);
 			data.percents.push_back(m_level->m_normalPercent.value());
 			saveShortcuts(data);
 
