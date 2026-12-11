@@ -1,0 +1,24 @@
+{
+	"geode": "6.1.0",
+	"gd": {
+		"win": "2.2091"
+	},
+	"id": "dantedtpro.level_shortcuts",
+	"name": "Level Shortcuts",
+	"version": "v1.0.0",
+	"developer": "dantedtpro",
+	"description": "Pin your favorite online levels and access them instantly from the main menu.",
+	"tags": [
+		"interface",
+		"utility",
+		"enhancement"
+	],
+	"dependencies": {
+		"geode.node-ids": ">=v1.18.0"
+	},
+	"resources": {
+		"sprites": [
+			"resources/*.png"
+		]
+	}
+}
